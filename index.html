@@ -111,6 +111,64 @@
   dialog input { width:100%; }
   dialog .btns { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
 
+  /* NOUVEAU : titre "Écritures" + bouton Imprimer sur la même ligne */
+  .teteCarte { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+  .teteCarte h2 { margin:0; }
+  #btnImprimer { display:inline-flex; align-items:center; gap:7px; padding:7px 12px; font-size:13px; }
+  #sousImpression { display:none; }
+
+  /* NOUVEAU : IMPRESSION. Tout ce bloc ne s'applique QUE sur le papier, l'écran ne change pas */
+  @media print {
+    @page { margin:12mm 12mm 15mm; @bottom-right { content:"Page " counter(page) " / " counter(pages); font:8pt system-ui,sans-serif; color:#555; } }
+    /* On remplace les couleurs du thème sombre par des couleurs lisibles sur fond blanc */
+    :root { --bg:#fff; --card:#fff; --card2:#fff; --line:#cfcfcf; --txt:#111; --mute:#555; --ok:#15803d; --ko:#b91c1c; }
+    body { padding:0; font-size:9.5pt; line-height:1.35; }
+    /* Ce qui n'a aucun sens sur papier */
+    .outils, .sous, .carteAjout, .recherche, #btnImprimer, .evtBtns, .chip button, .aideEcran, th:last-child, td.actions, .hero::after { display:none !important; }
+
+    #app { display:block; max-width:none; }
+    #app > * { margin-bottom:5mm; }
+    .card { border:0; border-radius:0; padding:0; }
+    .hero { background:none; border:0; border-bottom:2px solid #111; border-radius:0; padding:0 0 3mm; overflow:visible; }
+    .logo { filter:none; } .logoImg { height:20mm; border-radius:0; }
+    h1 { font-size:16pt; }
+    h2 { color:#111; }
+    #sousImpression { display:block; color:var(--mute); }
+
+    .resume { flex-wrap:nowrap; break-inside:avoid; }
+    .resume .card, .resume .total { background:none; border:1px solid var(--line); border-radius:6px; padding:2.5mm 3.5mm; min-width:0; }
+    .resume .total { border:1.5px solid #111; }
+    .resume b { font-size:14pt; }
+    .alerte { min-height:0; }
+
+    .evenements { grid-template-columns:repeat(3,1fr); gap:3mm; }
+    .evt, .evt.actif { background:none; border-color:var(--line); border-radius:6px; padding:2.5mm 3.5mm; break-inside:avoid; }
+    .evtTete b { white-space:normal; }
+    .evtRes { font-size:12pt; margin:1mm 0 0; }
+    .evtNom { color:#555; }
+    #infos { min-height:0; }
+
+    .scroll { overflow:visible; }
+    table { font-size:8.5pt; }
+    th, td { padding:1.2mm 1.5mm; }
+    th { color:#111; font-size:7.5pt; letter-spacing:.02em; border-bottom:1.5px solid #111; }
+    tr { break-inside:avoid; }                          /* une ligne n'est jamais coupée entre deux pages */
+    tr.mois { break-after:avoid; }                      /* un titre de mois ne reste pas seul en bas de page */
+    tr.mois td { padding:3.5mm 1.5mm 1mm; }
+    tr.ligne td { background:none !important; border-bottom:1px solid #e3e3e3; }
+    td.designation { min-width:0; width:99%; }             /* la désignation prend toute la place laissée par les chiffres */
+    .numChq, .evtNom { display:inline; font-size:7.5pt; }
+    .numChq::before, .evtNom::before { content:" · "; }
+    .pot { color:#666; } .pot.touche { color:#111; }
+    .tag { background:none; padding:0; }
+    .tag::before { display:none; }
+    .chip { background:none; padding:0; font-weight:600; }
+
+    /* Vue filtrée (un événement ou une recherche) : les soldes de toute l'asso n'ont rien à faire là */
+    .vueFiltree .resume, .vueFiltree .evt:not(.actif), .vueFiltree .colSolde { display:none !important; }
+    .vueFiltree:not(:has(.evt.actif)) .carteEvts, .vueFiltree:has(.evt.actif) .evtNom { display:none; }
+  }
+
   @media (max-width:800px) { #formAjout { grid-template-columns:1fr 1fr; } #formAjout input[name=designation] { grid-column:1/-1; } td.actions { opacity:1; } #formAjout select[name=evenement] { grid-column:1/-1; grid-row:auto; } #formAjout > button { grid-column:auto; grid-row:auto; } #formAjout input[name=numCheque] { grid-column:1/-1; grid-row:auto; } }
 </style>
 </head>
@@ -130,6 +188,7 @@
     <div class="titre">
       <h1 class="nomAsso"></h1>
       <div class="sous">Livre de comptes · <span id="dateJour"></span></div>
+      <div id="sousImpression"></div>
     </div>
     <div class="outils">
       <span id="qui"></span>
@@ -146,7 +205,7 @@
     <div class="card total"><small>Solde total</small><b id="sTotal">0,00 €</b></div>
   </div>
 
-  <div class="card">
+  <div class="card carteAjout">
     <h2>Nouvelle écriture</h2>
     <form id="formAjout">
       <input name="date" type="date" required>
@@ -169,13 +228,16 @@
     <div id="modeEdition"></div>
   </div>
 
-  <div class="card">
-    <h2>Événements · bilan (clique une carte pour voir ses écritures)</h2>
+  <div class="card carteEvts">
+    <h2>Événements · bilan <span class="aideEcran">(clique une carte pour voir ses écritures)</span></h2>
     <div class="evenements" id="evenements"></div>
   </div>
 
   <div class="card">
-    <h2>Écritures</h2>
+    <div class="teteCarte">
+      <h2>Écritures</h2>
+      <button type="button" class="ghost" id="btnImprimer" title="Imprime ce qui est affiché (filtre et recherche compris)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>Imprimer</button>
+    </div>
     <div class="recherche">
       <span class="loupe"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
       <input id="recherche" type="search" placeholder="Rechercher une raison ou un montant…   (touche /)" autocomplete="off">
@@ -185,7 +247,7 @@
     <div class="scroll">
       <table>
         <thead>
-          <tr><th>Date</th><th>Désignation</th><th>Mode</th><th class="n">Recette</th><th class="n">Dépense</th><th class="n" title="Espèces en caisse après cette écriture">Espèces</th><th class="n" title="CB, chèque, virement : solde du compte après cette écriture">Banque</th><th class="n" title="Total après cette écriture">Total</th><th></th></tr>
+          <tr><th>Date</th><th>Désignation</th><th>Mode</th><th class="n">Recette</th><th class="n">Dépense</th><th class="n colSolde" title="Espèces en caisse après cette écriture">Espèces</th><th class="n colSolde" title="CB, chèque, virement : solde du compte après cette écriture">Banque</th><th class="n colSolde" title="Total après cette écriture">Total</th><th></th></tr>
         </thead>
         <tbody id="lignes"></tbody>
       </table>
@@ -498,6 +560,17 @@
     }).join("") || `<div style="color:var(--mute)">Aucun événement. Crée-en un avec la liste « Événement » du formulaire.</div>`;
   }
 
+  // ---------- NOUVEAU : IMPRESSION ----------
+  // "beforeprint" se déclenche juste avant l'impression, avec le bouton comme avec Ctrl+P : les deux donnent la même feuille
+  window.addEventListener("beforeprint", () => {
+    const filtres = [];
+    if (filtreEvenement) filtres.push(filtreEvenement === "__aucun" ? "Fonctionnement général" : nomEvt(filtreEvenement));
+    if ($("recherche").value.trim()) filtres.push(`recherche « ${$("recherche").value.trim()} »`);
+    document.body.classList.toggle("vueFiltree", filtres.length > 0);
+    $("sousImpression").textContent = `${filtres.join(" · ") || "Livre de comptes"} · imprimé le ${new Date().toLocaleDateString("fr-FR")}`;
+  });
+  $("btnImprimer").addEventListener("click", () => window.print());
+
   // ---------- AFFICHAGE ----------
   function afficher() {
     const triees = [...ecritures].sort((a, b) =>
@@ -553,7 +626,7 @@
         <td><span class="tag m-${l.mode}">${NOMS_MODES[l.mode]}</span></td>
         <td class="n recette">${l.type === "recette" ? "+ " + euros(l.montantCts) : ""}</td>
         <td class="n depense">${l.type === "depense" ? "− " + euros(l.montantCts) : ""}</td>
-        <td class="n pot ${l.mode === "especes" ? "touche" : ""}">${euros(l.caisseApres)}</td><td class="n pot ${l.mode !== "especes" ? "touche" : ""}">${euros(l.banqueApres)}</td><td class="n"><b>${euros(l.solde)}</b></td>
+        <td class="n colSolde pot ${l.mode === "especes" ? "touche" : ""}">${euros(l.caisseApres)}</td><td class="n colSolde pot ${l.mode !== "especes" ? "touche" : ""}">${euros(l.banqueApres)}</td><td class="n colSolde"><b>${euros(l.solde)}</b></td>
         <td class="actions">
           <button data-action="modifier" data-id="${l.id}" title="Modifier">${ICON_EDIT}</button>
           <button data-action="supprimer" data-id="${l.id}" title="Supprimer">${ICON_TRASH}</button>
